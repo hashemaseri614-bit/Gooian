@@ -12,6 +12,7 @@ jobs:
         run: |
           mkdir -p project
           for z in *.zip; do unzip -q -o "$z" -d project; done
+          echo "=== Project structure ==="
           find project -maxdepth 3
 
       - name: Set up JDK 17
@@ -26,16 +27,46 @@ jobs:
       - name: Build APK
         run: |
           set -e
-          ROOT=$(find project -maxdepth 4 -name "gradlew" -exec dirname {} \; | head -n 1)
+          # Find the project root (where settings.gradle or build.gradle exists)
+          ROOT=$(find project -maxdepth 5 \( -name "settings.gradle" -o -name "settings.gradle.kts" -o -name "build.gradle" -o -name "build.gradle.kts" \) -exec dirname {} \; | head -n 1)
+          
           if [ -z "$ROOT" ]; then
-            echo "gradlew not found!"
-            find project -maxdepth 5
+            echo "❌ Project root not found! Showing all files:"
+            find project -maxdepth 6
             exit 1
           fi
+          
           cd "$ROOT"
+          echo "📂 Building in: $ROOT"
+          ls -la
+          
+          # Create local.properties for Android SDK
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          
+          # Remove debugConfig signing if present (common issue)
+          if [ -f "app/build.gradle.kts" ]; then
+            sed -i '/debugConfig/d' app/build.gradle.kts || true
+          fi
+          if [ -f "app/build.gradle" ]; then
+            sed -i '/debugConfig/d' app/build.gradle || true
+          fi
+          
+          # Create dummy .env if missing
+          touch .env
+          
+          # Make gradlew executable if exists
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            echo "✅ gradlew found and made executable"
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
+            echo "❌ gradlew NOT FOUND in $ROOT"
+            echo "📋 Files in directory:"
+            ls -la
+            echo "🔍 Searching for gradlew in project:"
+            find project -name "gradlew"
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
