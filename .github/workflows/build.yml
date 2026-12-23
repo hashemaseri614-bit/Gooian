@@ -12,6 +12,7 @@ jobs:
         run: |
           mkdir -p project
           for z in *.zip; do unzip -q -o "$z" -d project; done
+          find project -maxdepth 3
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
